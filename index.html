@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Lector de Etiquetas Avanzado</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.0.3/dist/tesseract.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b1b34;
+      --text: #e8f0f9;
+      --card: #ffffff;
+      --text-dark: #2c3e50;
+      --accent-cam: #e74c3c;
+      --accent-gal: #3498db;
+      --accent-go: #2ecc71;
+      --disabled: #555;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      text-align: center;
+      margin-bottom: 8px;
+      color: #ecf0f1;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-size: 1.1rem;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 12px;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      touch-action: manipulation;
+      min-width: 160px;
+    }
+
+    button:disabled {
+      background: var(--disabled) !important;
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+
+    #btnCamara  { background: var(--accent-cam); }
+    #btnGaleria { background: var(--accent-gal); }
+    #btnAnalizar {
+      background: var(--accent-go);
+      font-size: 1.25rem;
+      padding: 16px 32px;
+      margin: 12px auto;
+      display: block;
+      min-width: 240px;
+    }
+
+    .preview-container {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .preview-box {
+      background: rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .preview-box h4 {
+      margin-bottom: 8px;
+      font-size: 1rem;
+      color: #bdc3c7;
+    }
+
+    img, canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      background: #111;
+    }
+
+    progress {
+      width: 100%;
+      height: 10px;
+      margin: 8px 0;
+    }
+
+    .card {
+      background: var(--card);
+      color: var(--text-dark);
+      border-radius: 20px;
+      padding: 20px 18px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+      margin-top: 8px;
+    }
+
+    .card h3 {
+      margin-bottom: 16px;
+      font-size: 1.35rem;
+      color: #2c3e50;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+      font-size: 0.95rem;
+      color: #34495e;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #bdc3c7;
+      border-radius: 8px;
+      font-size: 1rem;
+      background: #f8f9fa;
+    }
+
+    .status {
+      text-align: center;
+      font-size: 0.95rem;
+      color: #95a5a6;
+      min-height: 1.4em;
+    }
+
+    @media (min-width: 560px) {
+      .preview-container {
+        flex-direction: row;
+        justify-content: center;
+      }
+      .preview-box {
+        flex: 1;
+        max-width: 48%;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Lector de Etiquetas Avanzado</h1>
+
+  <div class="btn-group">
+    <button id="btnCamara">📷 Usar Cámara</button>
+    <button id="btnGaleria">🖼️ Abrir Galería</button>
+  </div>
+
+  <input type="file" id="inputCamara" accept="image/*" capture="environment" hidden />
+  <input type="file" id="inputGaleria" accept="image/*" hidden />
+
+  <div class="preview-container">
+    <div class="preview-box">
+      <h4>Vista Previa Original</h4>
+      <img id="imgOriginal" alt="Vista previa original" />
+    </div>
+    <div class="preview-box">
+      <h4>Filtro de Optimización OCR</h4>
+      <canvas id="canvasOcr"></canvas>
+    </div>
+  </div>
+
+  <button id="btnAnalizar" disabled>Analizar Etiqueta</button>
+  <progress id="progress" value="0" max="100"></progress>
+  <div class="status" id="status">Listo para cargar una imagen</div>
+
+  <div class="card">
+    <h3>Datos Detectados</h3>
+    
+    <div class="field">
+      <label for="producto">PRODUCTO</label>
+      <input type="text" id="producto" placeholder="Nombre detectado..." readonly />
+    </div>
+    
+    <div class="field">
+      <label for="lote">LOTE</label>
+      <input type="text" id="lote" placeholder="Lote..." readonly />
+    </div>
+    
+    <div class="field">
+      <label for="elaboracion">ELABORACIÓN</label>
+      <input type="text" id="elaboracion" placeholder="DD/MM/AAAA..." readonly />
+    </div>
+    
+    <div class="field">
+      <label for="vencimiento">VENCIMIENTO</label>
+      <input type="text" id="vencimiento" placeholder="DD/MM/AAAA..." readonly />
+    </div>
+  </div>
+
+  <script>
+    // ──────────────────────────────────────────────
+    //  Estado global
+    // ──────────────────────────────────────────────
+    let worker = null;
+    const canvas = document.getElementById('canvasOcr');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const imgOriginal = document.getElementById('imgOriginal');
+    const btnAnalizar = document.getElementById('btnAnalizar');
+    const progress = document.getElementById('progress');
+    const status = document.getElementById('status');
+
+    // ──────────────────────────────────────────────
+    //  Helpers
+    // ──────────────────────────────────────────────
+    function mostrarMensaje(msg, esError = false) {
+      status.textContent = msg;
+      status.style.color = esError ? '#e74c3c' : '#95a5a6';
+    }
+
+    function limpiarResultados() {
+      document.getElementById('producto').value     = '';
+      document.getElementById('lote').value         = '';
+      document.getElementById('elaboracion').value  = '';
+      document.getElementById('vencimiento').value  = '';
+    }
+
+    // ──────────────────────────────────────────────
+    //  Pre-procesamiento OCR (escala + gris + contraste)
+    // ──────────────────────────────────────────────
+    function aplicarFiltrosOcr(img) {
+      const MAX_LADO = 1000;
+
+      let w = img.width;
+      let h = img.height;
+
+      // Escalar manteniendo proporción
+      if (w > h) {
+        if (w > MAX_LADO) {
+          h = Math.round(h * (MAX_LADO / w));
+          w = MAX_LADO;
+        }
+      } else {
+        if (h > MAX_LADO) {
+          w = Math.round(w * (MAX_LADO / h));
+          h = MAX_LADO;
+        }
+      }
+
+      canvas.width = w;
+      canvas.height = h;
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // Obtener datos de píxeles
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+
+      for (let i = 0; i < data.length; i += 4) {
+        // Escala de grises (luminosidad)
+        const gray = 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
+
+        // Contraste (factor ~1.7 → valor efectivo 70 en escala 0-100)
+        let adjusted = (gray - 128) * 1.7 + 128;
+        adjusted = Math.max(0, Math.min(255, adjusted));
+
+        data[i]   = adjusted;
+        data[i+1] = adjusted;
+        data[i+2] = adjusted;
+        // alpha queda igual
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+    }
+
+    // ──────────────────────────────────────────────
+    //  Cargar imagen → previsualización + filtro
+    // ──────────────────────────────────────────────
+    async function procesarArchivo(file) {
+      if (!file) return;
+
+      limpiarResultados();
+      btnAnalizar.disabled = true;
+      mostrarMensaje("Cargando imagen...");
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        imgOriginal.src = e.target.result;
+        imgOriginal.onload = () => {
+          aplicarFiltrosOcr(imgOriginal);
+          btnAnalizar.disabled = false;
+          btnAnalizar.textContent = "Analizar Etiqueta";
+          mostrarMensaje("Imagen lista • toque «Analizar Etiqueta»");
+        };
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ──────────────────────────────────────────────
+    //  Extracción de datos con expresiones regulares tolerantes
+    // ──────────────────────────────────────────────
+    function extraerDatos(texto) {
+      const lineas = texto.split(/\n/).map(l => l.trim()).filter(Boolean);
+
+      let producto = '';
+      let lote = '';
+      let elaboracion = '';
+      let vencimiento = '';
+
+      // Patrones más tolerantes a errores de OCR
+      const reLote       = /(?:lote|lot|l\W?|n[°º]?|nro\.?|batch)\s*[:=.\- ]*([A-Za-z0-9\-_]{3,18})/i;
+      const reElab       = /(?:elab\.?|fab\.?|prod\.?|fecha elab|elaboracion|fec\.? elab|desde|ini)\s*[:=.\- ]*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})/i;
+      const reVto        = /(?:vto|vence|exp|cad|validez|valido? hasta|caducidad|fecha cad|venc\.?|hasta)\s*[:=.\- ]*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})/i;
+
+      for (const linea of lineas) {
+        // Lote
+        const mLote = linea.match(reLote);
+        if (mLote && !lote) lote = mLote[1].trim();
+
+        // Elaboración
+        const mElab = linea.match(reElab);
+        if (mElab && !elaboracion) elaboracion = mElab[1].trim();
+
+        // Vencimiento
+        const mVto = linea.match(reVto);
+        if (mVto && !vencimiento) vencimiento = mVto[1].trim();
+      }
+
+      // Producto → primera línea larga que no parezca lote ni fecha
+      for (const linea of lineas) {
+        if (linea.length > 6 &&
+            !reLote.test(linea) &&
+            !/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(linea)) {
+          producto = linea;
+          break;
+        }
+      }
+
+      return { producto, lote, elaboracion, vencimiento };
+    }
+
+    // ──────────────────────────────────────────────
+    //  Ejecutar OCR
+    // ──────────────────────────────────────────────
+    async function analizar() {
+      if (!canvas.width) return;
+
+      btnAnalizar.disabled = true;
+      btnAnalizar.textContent = "Iniciando motor...";
+      progress.value = 0;
+      mostrarMensaje("Inicializando Tesseract...");
+
+      try {
+        if (!worker) {
+          worker = await Tesseract.createWorker('spa', 1, {
+            workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@4.0.3/dist/worker.min.js',
+            langPath: 'https://tesseract-ocr.github.io/tessdata/',
+            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@4.0.3/tesseract-core.wasm.js',
+            logger: (m) => {
+              if (m.status === 'recognizing text') {
+                progress.value = m.progress * 100;
+                status.textContent = `Reconociendo texto... ${Math.round(m.progress * 100)}%`;
+              }
+            }
+          });
+        }
+
+        btnAnalizar.textContent = "Procesando imagen...";
+        const { data: { text } } = await worker.recognize(canvas);
+
+        const datos = extraerDatos(text);
+
+        document.getElementById('producto').value    = datos.producto    || '— no detectado —';
+        document.getElementById('lote').value        = datos.lote        || '— no detectado —';
+        document.getElementById('elaboracion').value = datos.elaboracion || '— no detectado —';
+        document.getElementById('vencimiento').value = datos.vencimiento || '— no detectado —';
+
+        mostrarMensaje("Análisis finalizado");
+      } catch (err) {
+        console.error(err);
+        alert(`🚨 ERROR TÉCNICO:\n${err.message || 'Error desconocido'}`);
+        mostrarMensaje("Error durante el procesamiento", true);
+      } finally {
+        btnAnalizar.disabled = false;
+        btnAnalizar.textContent = "Analizar Etiqueta";
+        // Nota: NO terminamos el worker para permitir análisis múltiples rápidos
+        // Si se quiere liberar memoria → await worker.terminate(); worker = null;
+      }
+    }
+
+    // ──────────────────────────────────────────────
+    //  Eventos
+    // ──────────────────────────────────────────────
+    document.getElementById('btnCamara').onclick = () => {
+      document.getElementById('inputCamara').click();
+    };
+
+    document.getElementById('btnGaleria').onclick = () => {
+      document.getElementById('inputGaleria').click();
+    };
+
+    document.getElementById('inputCamara').onchange = e => procesarArchivo(e.target.files[0]);
+    document.getElementById('inputGaleria').onchange = e => procesarArchivo(e.target.files[0]);
+
+    btnAnalizar.onclick = analizar;
+
+    // Limpieza al salir (buena práctica)
+    window.addEventListener('unload', async () => {
+      if (worker) {
+        await worker.terminate();
+      }
+    });
+  </script>
+
+</body>
+</html>
